@@ -101,11 +101,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun extractBookingDeepLink(intent: Intent?): String? {
-        val data: Uri = intent?.data ?: return null
-        if (data.scheme == "serveeasy-ops" && data.host == "bookings") {
+        val data: Uri? = intent?.data
+        if (data != null && data.scheme == "serveeasy-ops" && data.host == "bookings") {
             return data.lastPathSegment?.takeIf { it.isNotBlank() }
         }
-        return null
+        // Fallback for Firebase Console notification+data pushes launched by system tray on tap
+        return intent?.getStringExtra("booking_id")?.takeIf { it.isNotBlank() }
     }
 }
 
