@@ -132,6 +132,7 @@ class FlutterBridgeManager
                     scope.launch {
                         withContext(Dispatchers.IO) {
                             tokenManager.awaitHydration()
+                            environmentConfig.awaitRuntimeReady()
                         }
                         val session = tokenManager.getCurrentSession()
                         result.success(

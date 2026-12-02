@@ -30,6 +30,7 @@ class AuthInterceptor
         private val environmentConfig: EnvironmentConfig,
     ) : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
+            environmentConfig.awaitRuntimeReady()
             val original = chain.request()
             val targetBase = environmentConfig.baseUrl.toHttpUrlOrNull()
 

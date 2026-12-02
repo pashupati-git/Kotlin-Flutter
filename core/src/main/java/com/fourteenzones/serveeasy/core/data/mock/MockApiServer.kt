@@ -73,6 +73,7 @@ class MockApiServer
         private val nextServiceSeq = AtomicInteger(20)
         private val forceNext401 = AtomicBoolean(false)
         private val forceNext500 = AtomicBoolean(false)
+        private val sessionRevoked = AtomicBoolean(false)
 
         private val _lastLocationPing = MutableStateFlow<StaffLocationRequestDto?>(null)
         val lastLocationPing: StateFlow<StaffLocationRequestDto?> = _lastLocationPing.asStateFlow()
@@ -205,6 +206,7 @@ class MockApiServer
         fun armSessionRevoked401() {
             activeTokens.clear()
             refreshTokens.clear()
+            sessionRevoked.set(true)
             forceNext401.set(true)
         }
 
@@ -324,8 +326,9 @@ class MockApiServer
                     else -> return jsonError(401, "INVALID_CREDENTIALS", "Invalid email or password.")
                 }
 
+            sessionRevoked.set(false)
             val access = "mock_jwt_${user.role.lowercase()}_${UUID.randomUUID()}"
-            val refresh = "mock_refresh_${UUID.randomUUID()}"
+            val refresh = "mock_refresh_${user.role.lowercase()}_${UUID.randomUUID()}"
             activeTokens[access] = user
             refreshTokens[refresh] = user
 
@@ -343,15 +346,20 @@ class MockApiServer
         }
 
         private fun handleRefresh(rawBody: String): MockResponse {
+            if (sessionRevoked.get()) {
+                return jsonError(401, "INVALID_REFRESH", "Refresh token expired or revoked.")
+            }
             val req =
                 runCatching { json.decodeFromString(RefreshTokenRequestDto.serializer(), rawBody) }.getOrNull()
                     ?: return jsonError(400, "BAD_REQUEST", "Malformed refresh payload.")
             val user =
                 refreshTokens[req.refreshToken]
+                    ?: resolveStatelessRefreshUser(req.refreshToken)
                     ?: return jsonError(401, "INVALID_REFRESH", "Refresh token expired or revoked.")
 
             val newAccess = "mock_jwt_${user.role.lowercase()}_${UUID.randomUUID()}"
             activeTokens[newAccess] = user
+            refreshTokens[req.refreshToken] = user
             val payload =
                 json.encodeToString(
                     LoginResponseDto.serializer(),
@@ -581,11 +589,34 @@ class MockApiServer
         }
 
         private fun authenticate(request: RecordedRequest): UserDto? {
+            if (sessionRevoked.get()) return null
             val header = request.getHeader("Authorization") ?: return null
             val token = header.removePrefix("Bearer ").trim()
             if (token.isBlank()) return null
-            return activeTokens[token]
+            return activeTokens[token] ?: resolveStatelessAccessUser(token)
         }
+
+        private fun resolveStatelessAccessUser(token: String): UserDto? =
+            when {
+                token.startsWith("mock_jwt_admin_") -> {
+                    UserDto(id = "usr_admin_1", name = "Sita Adhikari", email = "admin@serveeasy.app", role = "ADMIN")
+                }
+                token.startsWith("mock_jwt_staff_") -> {
+                    UserDto(id = "usr_staff_1", name = "Rohan Gurung", email = "staff@serveeasy.app", role = "STAFF")
+                }
+                else -> null
+            }
+
+        private fun resolveStatelessRefreshUser(refreshToken: String): UserDto? =
+            when {
+                refreshToken.startsWith("mock_refresh_admin_") -> {
+                    UserDto(id = "usr_admin_1", name = "Sita Adhikari", email = "admin@serveeasy.app", role = "ADMIN")
+                }
+                refreshToken.startsWith("mock_refresh_staff_") -> {
+                    UserDto(id = "usr_staff_1", name = "Rohan Gurung", email = "staff@serveeasy.app", role = "STAFF")
+                }
+                else -> null
+            }
 
         private fun jsonSuccess(
             code: Int,

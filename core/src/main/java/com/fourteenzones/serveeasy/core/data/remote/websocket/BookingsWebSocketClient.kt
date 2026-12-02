@@ -60,7 +60,9 @@ class BookingsWebSocketClient
         fun connect() {
             shouldBeConnected = true
             if (activeSocket != null || _connectionState.value == WebSocketState.CONNECTING) return
-            openSocket()
+            scope.launch {
+                openSocket()
+            }
         }
 
         fun disconnect() {
@@ -74,6 +76,7 @@ class BookingsWebSocketClient
         }
 
         private fun openSocket() {
+            environmentConfig.awaitRuntimeReady()
             val token = tokenManager.getAccessToken()
             if (token.isNullOrBlank()) {
                 _connectionState.value = WebSocketState.DISCONNECTED
