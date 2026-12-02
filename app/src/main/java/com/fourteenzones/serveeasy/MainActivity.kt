@@ -1,0 +1,269 @@
+package com.fourteenzones.serveeasy
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.fourteenzones.serveeasy.core.data.security.TokenManager
+import com.fourteenzones.serveeasy.core.domain.usecase.ObserveSessionUseCase
+import com.fourteenzones.serveeasy.feature.bookings.ui.bookings.BookingListRoute
+import com.fourteenzones.serveeasy.feature.bookings.ui.dashboard.DashboardRoute
+import com.fourteenzones.serveeasy.feature.bookings.ui.detail.BookingDetailRoute
+import com.fourteenzones.serveeasy.feature.bookings.ui.detail.BookingDetailViewModel
+import com.fourteenzones.serveeasy.feature.bookings.ui.login.LoginRoute
+import com.fourteenzones.serveeasy.feature.bookings.ui.map.BookingsMapRoute
+import com.fourteenzones.serveeasy.feature.bookings.ui.theme.ServeEasyTheme
+import com.fourteenzones.serveeasy.flutter.FlutterBridgeManager
+import com.fourteenzones.serveeasy.flutter.FlutterCatalogueActivity
+import com.fourteenzones.serveeasy.location.LocationSharingService
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableStateFlow
+import javax.inject.Inject
+
+/**
+ * Single-activity Compose host handling:
+ * - Encrypted session gate (survives process death & app restart)
+ * - 401 forced sign-out return to Login
+ * - Deep links `serveeasy-ops://bookings/{id}` from foreground, background, and cold start
+ * - Launching the cached Flutter Service Catalogue activity
+ * - Android 13+ `POST_NOTIFICATIONS` permission prompt
+ */
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    @Inject lateinit var tokenManager: TokenManager
+
+    @Inject lateinit var observeSessionUseCase: ObserveSessionUseCase
+
+    @Inject lateinit var flutterBridgeManager: FlutterBridgeManager
+
+    private val deepLinkBookingId = MutableStateFlow<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+
+        extractBookingDeepLink(intent)?.let { deepLinkBookingId.value = it }
+
+        setContent {
+            ServeEasyTheme {
+                ServeEasyAppRoot(
+                    tokenManager = tokenManager,
+                    observeSessionUseCase = observeSessionUseCase,
+                    flutterBridgeManager = flutterBridgeManager,
+                    deepLinkBookingIdFlow = deepLinkBookingId,
+                    onConsumeDeepLink = { deepLinkBookingId.value = null },
+                    onStartLocationSharing = { bookingId ->
+                        LocationSharingService.start(this, bookingId)
+                    },
+                    onStopLocationSharing = {
+                        LocationSharingService.stop(this)
+                    },
+                    onOpenFlutterCatalogue = {
+                        startActivity(FlutterCatalogueActivity.createIntent(this))
+                    },
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractBookingDeepLink(intent)?.let { deepLinkBookingId.value = it }
+    }
+
+    private fun extractBookingDeepLink(intent: Intent?): String? {
+        val data: Uri = intent?.data ?: return null
+        if (data.scheme == "serveeasy-ops" && data.host == "bookings") {
+            return data.lastPathSegment?.takeIf { it.isNotBlank() }
+        }
+        return null
+    }
+}
+
+private object Routes {
+    const val LOGIN = "login"
+    const val DASHBOARD = "dashboard"
+    const val BOOKINGS = "bookings"
+    const val MAP = "map"
+    const val BOOKING_DETAIL = "bookings/{${BookingDetailViewModel.ARG_BOOKING_ID}}"
+
+    fun bookingDetail(id: String): String = "bookings/$id"
+}
+
+@Composable
+private fun ServeEasyAppRoot(
+    tokenManager: TokenManager,
+    observeSessionUseCase: ObserveSessionUseCase,
+    flutterBridgeManager: FlutterBridgeManager,
+    deepLinkBookingIdFlow: MutableStateFlow<String?>,
+    onConsumeDeepLink: () -> Unit,
+    onStartLocationSharing: (String) -> Unit,
+    onStopLocationSharing: () -> Unit,
+    onOpenFlutterCatalogue: () -> Unit,
+) {
+    val isHydrated by tokenManager.isHydrated.collectAsStateWithLifecycle()
+    val session by observeSessionUseCase().collectAsStateWithLifecycle(initialValue = tokenManager.getCurrentSession())
+    val pendingDeepLink by deepLinkBookingIdFlow.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    var authBannerMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var dashboardRefreshSignal by remember { mutableIntStateOf(0) }
+
+    val notificationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+        ) { _ -> }
+
+    // Refresh native dashboard whenever a service is saved in the Flutter module
+    LaunchedEffect(Unit) {
+        flutterBridgeManager.serviceSavedSignals.collect {
+            dashboardRefreshSignal++
+        }
+    }
+
+    // Listen for global 401 sign-outs triggered by OkHttp Interceptor / Authenticator
+    LaunchedEffect(Unit) {
+        observeSessionUseCase.observeUnauthorizedSignOuts().collect { reason ->
+            authBannerMessage = reason
+            onStopLocationSharing()
+        }
+    }
+
+    if (!isHydrated) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
+    val navController = rememberNavController()
+    val startDestination = if (session != null) Routes.DASHBOARD else Routes.LOGIN
+
+    // Keep navigation synchronized with active session (process death restore + 401 sign-out)
+    LaunchedEffect(session) {
+        val currentRoute = navController.currentBackStackEntry?.destination?.route
+        if (session == null && currentRoute != Routes.LOGIN) {
+            navController.navigate(Routes.LOGIN) {
+                popUpTo(0) { inclusive = true }
+            }
+        } else if (session != null && currentRoute == Routes.LOGIN) {
+            authBannerMessage = null
+            navController.navigate(Routes.DASHBOARD) {
+                popUpTo(Routes.LOGIN) { inclusive = true }
+            }
+        }
+    }
+
+    // Handle deep links serveeasy-ops://bookings/{id} once authenticated
+    LaunchedEffect(session, pendingDeepLink) {
+        val targetId = pendingDeepLink
+        if (session != null && !targetId.isNullOrBlank()) {
+            onConsumeDeepLink()
+            navController.navigate(Routes.bookingDetail(targetId)) {
+                launchSingleTop = true
+            }
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+    ) {
+        composable(Routes.LOGIN) {
+            LoginRoute(
+                externalMessage = authBannerMessage,
+                onLoginSuccess = {
+                    authBannerMessage = null
+                    navController.navigate(Routes.DASHBOARD) {
+                        popUpTo(Routes.LOGIN) { inclusive = true }
+                    }
+                },
+            )
+        }
+
+        composable(Routes.DASHBOARD) {
+            DashboardRoute(
+                onOpenBookings = { navController.navigate(Routes.BOOKINGS) },
+                onOpenMap = { navController.navigate(Routes.MAP) },
+                onOpenServiceCatalogue = onOpenFlutterCatalogue,
+                onOpenBookingDetail = { id -> navController.navigate(Routes.bookingDetail(id)) },
+                onStopLocationSharing = onStopLocationSharing,
+                onRequestNotificationPermission = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val granted =
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) == PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                },
+                refreshSignal = dashboardRefreshSignal,
+            )
+        }
+
+        composable(Routes.BOOKINGS) {
+            BookingListRoute(
+                onBack = { navController.popBackStack() },
+                onOpenBookingDetail = { id -> navController.navigate(Routes.bookingDetail(id)) },
+                onBookingStatusChangedToInProgress = onStartLocationSharing,
+                onBookingStatusStoppedSharing = { onStopLocationSharing() },
+            )
+        }
+
+        composable(Routes.MAP) {
+            BookingsMapRoute(
+                onBack = { navController.popBackStack() },
+                onOpenBookingDetail = { id -> navController.navigate(Routes.bookingDetail(id)) },
+                onStopLocationSharing = onStopLocationSharing,
+            )
+        }
+
+        composable(
+            route = Routes.BOOKING_DETAIL,
+            arguments =
+                listOf(
+                    navArgument(BookingDetailViewModel.ARG_BOOKING_ID) {
+                        type = NavType.StringType
+                    },
+                ),
+        ) {
+            BookingDetailRoute(
+                onBack = { navController.popBackStack() },
+                onMovedToInProgress = onStartLocationSharing,
+                onMovedOutOfInProgress = { onStopLocationSharing() },
+            )
+        }
+    }
+}
