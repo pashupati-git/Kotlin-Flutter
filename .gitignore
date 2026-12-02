@@ -1,0 +1,26 @@
+# Gradle & Android Studio
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Secrets, Firebase & Signing Keys (NEVER commit)
+google-services.json
+**/google-services.json
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# Kotlin / Java
+*.class
+*.log
+
+# Flutter (module has its own .gitignore for .android/, .dart_tool/, etc.)
+.flutter-plugins
+.flutter-plugins-dependencies

@@ -1,0 +1,11 @@
+# Copy this file to local.properties (never commit local.properties)
+sdk.dir=/path/to/Android/Sdk
+
+# Required for Google Maps SDK (Map screen)
+MAPS_API_KEY=YOUR_GOOGLE_MAPS_API_KEY
+
+# Optional: Release signing configuration (can also be passed as env vars)
+RELEASE_STORE_FILE=/path/to/release.keystore
+RELEASE_STORE_PASSWORD=your_store_password
+RELEASE_KEY_ALIAS=serveeasy
+RELEASE_KEY_PASSWORD=your_key_password
