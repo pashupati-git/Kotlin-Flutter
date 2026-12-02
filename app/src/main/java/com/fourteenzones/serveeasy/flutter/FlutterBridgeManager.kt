@@ -2,6 +2,7 @@ package com.fourteenzones.serveeasy.flutter
 
 import android.content.Context
 import android.os.StrictMode
+import android.os.Trace
 import com.fourteenzones.serveeasy.core.data.config.EnvironmentConfig
 import com.fourteenzones.serveeasy.core.data.security.TokenManager
 import com.fourteenzones.serveeasy.core.data.telemetry.AnalyticsTracker
@@ -67,6 +68,7 @@ class FlutterBridgeManager
         fun getOrCreateCachedEngine(applicationContext: Context): FlutterEngine {
             FlutterEngineCache.getInstance().get(ENGINE_ID)?.let { return it }
 
+            Trace.beginSection("FlutterBridge.createEngine")
             val oldPolicy = StrictMode.allowThreadDiskReads()
             val engine =
                 try {
@@ -75,6 +77,7 @@ class FlutterBridgeManager
                     }
                 } finally {
                     StrictMode.setThreadPolicy(oldPolicy)
+                    Trace.endSection()
                 }
 
             attachChannels(engine)

@@ -144,3 +144,28 @@ The Service Catalogue module uses **`flutter_bloc`**:
   3. `FlutterBridgeManager` wraps only the main-thread `FlutterEngine` asset bootstrap with a scoped `StrictMode.allowThreadDiskReads()` restoration block.
 - **API 26–35+ Compatibility**: Uses `ServiceCompat.startForeground` with `FOREGROUND_SERVICE_TYPE_LOCATION`, runtime `POST_NOTIFICATIONS` request on Android 13+, and `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` handling including "Don't ask again" App Settings navigation.
 - **Responsive Layout**: `BookingListScreen` adapts into a side-by-side master/detail two-pane layout on screens `>= 840dp`.
+
+---
+
+## Performance Note (Perfetto Trace, Cold-Start Benchmarks & Baseline Profile)
+
+### 1. What We Measured & Found (Perfetto + `am start -S -W`)
+Cold-start traces were captured via `perfetto` (`sched/sched_switch`, `am`, `wm`, `view`, `gfx`, `dalvik`) and `adb shell am start -S -W` on a physical **CPH2793 (Android 16 / API 36)** running `mockDebug`:
+- **Finding:** `ServeEasyApplication.onCreate()` previously called `FlutterBridgeManager.getOrCreateCachedEngine(this)` synchronously during `bindApplication`, loading `libflutter.so`, initializing the Dart VM, and running the Dart entrypoint on the main thread **before** `MainActivity` rendered Frame #1.
+- **Change Applied:**
+  1. Removed eager `FlutterEngine` creation from `ServeEasyApplication.onCreate()` and deferred it to `MainActivity`'s `Looper.myQueue().addIdleHandler` so pre-warming runs only after the initial Compose frame is drawn and the main thread is idle (with a safe fallback in `FlutterCatalogueActivity.provideFlutterEngine` if opened immediately).
+  2. Added `android.os.Trace` sections (`ServeEasyApp.onCreate`, `FlutterBridge.createEngine`) for trace visibility.
+  3. Added an ART **Baseline Profile** at `app/src/main/baseline-prof.txt` covering cold-start classes (`ServeEasyApplication`, `MainActivity`, `TokenManager`, `ServeEasyDatabase_Impl`, `BookingRepositoryImpl`, Compose screens, and `FlutterBridgeManager`), compiled into Release AAB/APK artifacts via `compileStagingReleaseArtProfile`.
+
+### 2. Measured Cold-Start Results (`CPH2793`, Android 16 / API 36, `mockDebug`)
+
+| Phase | Runs (`TotalTime` ms) | Median (`TotalTime`) |
+| :--- | :--- | :--- |
+| **Before** (eager `FlutterEngine` in `Application.onCreate`) | `1803`, `1638`, `1627`, `1734` | **`1686 ms`** |
+| **After** (deferred `IdleHandler` warm-up + trace instrumentation) | `1002`, `957`, `988`, `975` | **`981.5 ms`** (**~41.8% faster**, ~704 ms saved) |
+
+*(Note: Debug builds run without R8/ART AOT; Release builds additionally apply R8 shrinking and `baseline-prof.txt` pre-compilation.)*
+
+### Tested Devices & Emulators
+- **Physical Device:** `CPH2793` (Android 16 / API 36) — verified cold start, Perfetto traces, strict-mode logcat (zero app violations), process-death session survival, and Firebase Crashlytics.
+

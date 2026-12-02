@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -71,6 +72,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         extractBookingDeepLink(intent)?.let { deepLinkBookingId.value = it }
+
+        // Warm up the cached FlutterEngine once the main thread is idle after the first native frame
+        Looper.myQueue().addIdleHandler {
+            flutterBridgeManager.getOrCreateCachedEngine(applicationContext)
+            false
+        }
 
         setContent {
             ServeEasyTheme {

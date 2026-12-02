@@ -1,0 +1,13 @@
+# ART Baseline Profile for ServeEasy Ops cold-start & hot booking flows.
+# Compiled into assets/dexopt/baseline.prof during Release APK/AAB builds (compile*ReleaseArtProfile).
+HSPLcom/fourteenzones/serveeasy/ServeEasyApplication;->onCreate()V
+HSPLcom/fourteenzones/serveeasy/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/fourteenzones/serveeasy/core/data/security/TokenManager;-><init>(Landroid/content/Context;)V
+HSPLcom/fourteenzones/serveeasy/core/data/security/TokenManager;->initializeEncryptedPrefs()V
+HSPLcom/fourteenzones/serveeasy/core/data/mock/MockApiServer;->startIfMock()V
+HSPLcom/fourteenzones/serveeasy/core/data/local/ServeEasyDatabase_Impl;->bookingDao()Lcom/fourteenzones/serveeasy/core/data/local/dao/BookingDao;
+HSPLcom/fourteenzones/serveeasy/core/data/repository/BookingRepositoryImpl;->**(**)**
+HSPLcom/fourteenzones/serveeasy/feature/bookings/ui/login/LoginScreenKt;->**(**)**
+HSPLcom/fourteenzones/serveeasy/feature/bookings/ui/dashboard/DashboardScreenKt;->**(**)**
+HSPLcom/fourteenzones/serveeasy/feature/bookings/ui/bookings/BookingListScreenKt;->**(**)**
+HSPLcom/fourteenzones/serveeasy/flutter/FlutterBridgeManager;->getOrCreateCachedEngine(Landroid/content/Context;)Lio/flutter/embedding/engine/FlutterEngine;

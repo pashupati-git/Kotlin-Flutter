@@ -2,6 +2,7 @@ package com.fourteenzones.serveeasy
 
 import android.app.Application
 import android.os.StrictMode
+import android.os.Trace
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.fourteenzones.serveeasy.core.data.mock.MockApiServer
@@ -47,23 +48,28 @@ class ServeEasyApplication : Application(), Configuration.Provider {
                 .build()
 
     override fun onCreate() {
-        if (BuildConfig.DEBUG) {
-            enableStrictMode()
-        }
-        super.onCreate()
+        Trace.beginSection("ServeEasyApp.onCreate")
+        try {
+            if (BuildConfig.DEBUG) {
+                enableStrictMode()
+            }
+            super.onCreate()
 
-        NotificationChannels.createAll(this)
+            NotificationChannels.createAll(this)
 
-        // Start MockWebServer on Dispatchers.IO (StrictMode-clean)
-        mockApiServer.startIfMock()
+            // Start MockWebServer on Dispatchers.IO (StrictMode-clean)
+            mockApiServer.startIfMock()
 
-        // Pre-warm the cached FlutterEngine so opening Service Catalogue is instantaneous
-        flutterBridgeManager.getOrCreateCachedEngine(this)
+            // Note: FlutterEngine warm-up is deferred from Application.onCreate() to MainActivity's
+            // MessageQueue IdleHandler so cold start reaches Frame #1 without Dart VM init overhead.
 
-        // Ensure Keystore-backed session hydration begins off the main thread
-        appScope.launch {
-            tokenManager.awaitHydration()
-            syncFcmTokenIfConfigured()
+            // Ensure Keystore-backed session hydration begins off the main thread
+            appScope.launch {
+                tokenManager.awaitHydration()
+                syncFcmTokenIfConfigured()
+            }
+        } finally {
+            Trace.endSection()
         }
     }
 
