@@ -39,7 +39,9 @@ jobs:
         run: flutter pub get
       - uses: gradle/actions/setup-gradle@v4
       - name: Run ktlintCheck
-        run: ./gradlew :core:ktlintCheck :feature-bookings:ktlintCheck :app:ktlintCheck
+        run: |
+          chmod +x gradlew
+          ./gradlew :core:ktlintCheck :feature-bookings:ktlintCheck :app:ktlintCheck
       - name: Run unit, Room DAO, and Compose UI tests
         run: ./gradlew :core:testDebugUnitTest :feature-bookings:testDebugUnitTest
       - name: Build Mock Debug APK & Staging Release AAB (R8)
