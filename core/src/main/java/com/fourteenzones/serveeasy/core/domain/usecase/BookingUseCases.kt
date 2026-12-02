@@ -6,6 +6,7 @@ import com.fourteenzones.serveeasy.core.domain.model.AppResult
 import com.fourteenzones.serveeasy.core.domain.model.Booking
 import com.fourteenzones.serveeasy.core.domain.model.BookingFilter
 import com.fourteenzones.serveeasy.core.domain.model.BookingStatus
+import com.fourteenzones.serveeasy.core.domain.model.ConflictAlert
 import com.fourteenzones.serveeasy.core.domain.model.DashboardCounts
 import com.fourteenzones.serveeasy.core.domain.model.StatusUpdateOutcome
 import com.fourteenzones.serveeasy.core.domain.repository.BookingRepository
@@ -75,6 +76,8 @@ class ObserveBookingDetailUseCase
         private val bookingRepository: BookingRepository,
     ) {
         operator fun invoke(bookingId: String): Flow<Booking?> = bookingRepository.observeBookingDetail(bookingId)
+
+        fun observeConflictAlerts(): Flow<ConflictAlert> = bookingRepository.observeConflictAlerts()
     }
 
 class ObserveDashboardCountsUseCase

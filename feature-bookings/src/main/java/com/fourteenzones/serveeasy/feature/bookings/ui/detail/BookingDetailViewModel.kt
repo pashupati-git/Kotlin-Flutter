@@ -84,6 +84,11 @@ class BookingDetailViewModel
 
         init {
             bookingIdFlow.value?.let { refreshDetail(it) }
+            viewModelScope.launch {
+                observeBookingDetailUseCase.observeConflictAlerts().collect { alert ->
+                    _events.send(BookingDetailEvent.ShowMessage("${alert.bookingId}: ${alert.message}"))
+                }
+            }
         }
 
         fun setBookingId(bookingId: String) {

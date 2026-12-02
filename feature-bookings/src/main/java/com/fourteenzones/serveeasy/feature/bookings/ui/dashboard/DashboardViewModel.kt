@@ -192,6 +192,11 @@ class DashboardViewModel
             refresh()
         }
 
+        fun simulateSessionRevoked401() {
+            mockApiServer.armSessionRevoked401()
+            refresh()
+        }
+
         fun simulateNext500() {
             mockApiServer.armNextServerError500()
             refresh()

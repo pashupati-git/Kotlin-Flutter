@@ -122,6 +122,14 @@ class BookingListViewModel
                 initialValue = BookingListUiState(),
             )
 
+        init {
+            viewModelScope.launch {
+                bookingRepository.observeConflictAlerts().collect { alert ->
+                    _events.send(BookingListEvent.ShowMessage("${alert.bookingId}: ${alert.message}"))
+                }
+            }
+        }
+
         fun onQueryChanged(query: String) {
             savedStateHandle[KEY_QUERY] = query
         }

@@ -202,6 +202,12 @@ class MockApiServer
             forceNext401.set(true)
         }
 
+        fun armSessionRevoked401() {
+            activeTokens.clear()
+            refreshTokens.clear()
+            forceNext401.set(true)
+        }
+
         fun armNextServerError500() {
             forceNext500.set(true)
         }

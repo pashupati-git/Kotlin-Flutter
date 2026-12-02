@@ -108,6 +108,7 @@ fun DashboardRoute(
         onSimulateNewBooking = viewModel::simulateIncomingWebSocketBooking,
         onSimulateConflict = viewModel::simulateServerConflict,
         onSimulate401 = viewModel::simulateNext401,
+        onSimulate401SignOut = viewModel::simulateSessionRevoked401,
         onSimulate500 = viewModel::simulateNext500,
         onTriggerTestCrash = viewModel::triggerDebugTestCrash,
     )
@@ -130,6 +131,7 @@ fun DashboardScreen(
     onSimulateNewBooking: () -> Unit,
     onSimulateConflict: () -> Unit,
     onSimulate401: () -> Unit,
+    onSimulate401SignOut: () -> Unit,
     onSimulate500: () -> Unit,
     onTriggerTestCrash: () -> Unit,
 ) {
@@ -389,7 +391,11 @@ fun DashboardScreen(
                                             )
                                             AssistChip(
                                                 onClick = onSimulate401,
-                                                label = { Text("Trigger 401") },
+                                                label = { Text("Trigger 401 Refresh") },
+                                            )
+                                            AssistChip(
+                                                onClick = onSimulate401SignOut,
+                                                label = { Text("Force 401 Sign-Out") },
                                             )
                                         }
                                         if (uiState.isDebugBuild) {
