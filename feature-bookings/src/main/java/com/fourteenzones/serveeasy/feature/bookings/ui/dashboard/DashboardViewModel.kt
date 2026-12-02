@@ -7,6 +7,7 @@ import com.fourteenzones.serveeasy.core.data.local.PreferencesDataStore
 import com.fourteenzones.serveeasy.core.data.mock.MockApiServer
 import com.fourteenzones.serveeasy.core.data.telemetry.ConnectivityObserver
 import com.fourteenzones.serveeasy.core.data.telemetry.CrashReporter
+import com.fourteenzones.serveeasy.core.data.telemetry.FcmTokenProvider
 import com.fourteenzones.serveeasy.core.domain.model.AppResult
 import com.fourteenzones.serveeasy.core.domain.model.BookingStatus
 import com.fourteenzones.serveeasy.core.domain.model.ConflictAlert
@@ -14,6 +15,7 @@ import com.fourteenzones.serveeasy.core.domain.model.DashboardCounts
 import com.fourteenzones.serveeasy.core.domain.model.User
 import com.fourteenzones.serveeasy.core.domain.model.WebSocketState
 import com.fourteenzones.serveeasy.core.domain.repository.BookingRepository
+import com.fourteenzones.serveeasy.core.domain.repository.DeviceRepository
 import com.fourteenzones.serveeasy.core.domain.usecase.LogoutUseCase
 import com.fourteenzones.serveeasy.core.domain.usecase.ObserveDashboardCountsUseCase
 import com.fourteenzones.serveeasy.core.domain.usecase.ObserveSessionUseCase
@@ -49,6 +51,8 @@ data class DashboardUiState(
 sealed interface DashboardEvent {
     data class ShowMessage(val message: String) : DashboardEvent
 
+    data class CopyFcmToken(val token: String) : DashboardEvent
+
     data object RequestNotificationPermission : DashboardEvent
 }
 
@@ -66,6 +70,8 @@ class DashboardViewModel
         private val environmentConfig: EnvironmentConfig,
         private val mockApiServer: MockApiServer,
         private val crashReporter: CrashReporter,
+        private val fcmTokenProvider: FcmTokenProvider,
+        private val deviceRepository: DeviceRepository,
     ) : ViewModel() {
         private val todayDate = LocalDate.now().toString()
         private val isRefreshing = MutableStateFlow(false)
@@ -205,6 +211,19 @@ class DashboardViewModel
         fun triggerDebugTestCrash() {
             if (environmentConfig.isDebugBuild) {
                 crashReporter.triggerTestCrash()
+            }
+        }
+
+        fun fetchAndCopyFcmToken() {
+            viewModelScope.launch {
+                fcmTokenProvider.getFcmToken()
+                    .onSuccess { token ->
+                        deviceRepository.registerFcmToken(token)
+                        _events.send(DashboardEvent.CopyFcmToken(token))
+                    }
+                    .onFailure { error ->
+                        _events.send(DashboardEvent.ShowMessage("FCM unavailable: ${error.message}"))
+                    }
             }
         }
 

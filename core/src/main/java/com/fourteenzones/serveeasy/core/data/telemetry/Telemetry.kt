@@ -6,9 +6,12 @@ import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
 
 /**
  * Domain-friendly telemetry contract for Firebase Analytics events (Requirement 3.6).
@@ -116,5 +119,41 @@ class FirebaseCrashReporter
 
         private companion object {
             const val TAG = "ServeEasyCrash"
+        }
+    }
+
+interface FcmTokenProvider {
+    suspend fun getFcmToken(): Result<String>
+}
+
+@Singleton
+class FirebaseFcmTokenProvider
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+    ) : FcmTokenProvider {
+        override suspend fun getFcmToken(): Result<String> {
+            if (FirebaseApp.getApps(context).isEmpty()) {
+                return Result.failure(IllegalStateException("Firebase is not configured (add app/google-services.json)."))
+            }
+            return suspendCancellableCoroutine { continuation ->
+                FirebaseMessaging.getInstance().token
+                    .addOnSuccessListener { token ->
+                        if (continuation.isActive) {
+                            Log.i(TAG, "FCM Token: $token")
+                            continuation.resume(Result.success(token))
+                        }
+                    }
+                    .addOnFailureListener { error ->
+                        if (continuation.isActive) {
+                            Log.e(TAG, "Failed to fetch FCM token", error)
+                            continuation.resume(Result.failure(error))
+                        }
+                    }
+            }
+        }
+
+        private companion object {
+            const val TAG = "ServeEasyFCM"
         }
     }

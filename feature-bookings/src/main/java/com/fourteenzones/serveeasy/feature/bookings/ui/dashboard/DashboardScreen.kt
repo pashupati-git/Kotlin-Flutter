@@ -1,5 +1,8 @@
 package com.fourteenzones.serveeasy.feature.bookings.ui.dashboard
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -77,6 +81,7 @@ fun DashboardRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
     LaunchedEffect(refreshSignal) {
         if (refreshSignal > 0) {
@@ -88,6 +93,11 @@ fun DashboardRoute(
         viewModel.events.collect { event ->
             when (event) {
                 is DashboardEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
+                is DashboardEvent.CopyFcmToken -> {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("FCM Token", event.token))
+                    snackbarHostState.showSnackbar("FCM Token copied (${event.token.take(18)}...)")
+                }
                 DashboardEvent.RequestNotificationPermission -> onRequestNotificationPermission()
             }
         }
@@ -110,6 +120,7 @@ fun DashboardRoute(
         onSimulate401 = viewModel::simulateNext401,
         onSimulate401SignOut = viewModel::simulateSessionRevoked401,
         onSimulate500 = viewModel::simulateNext500,
+        onCopyFcmToken = viewModel::fetchAndCopyFcmToken,
         onTriggerTestCrash = viewModel::triggerDebugTestCrash,
     )
 }
@@ -133,6 +144,7 @@ fun DashboardScreen(
     onSimulate401: () -> Unit,
     onSimulate401SignOut: () -> Unit,
     onSimulate500: () -> Unit,
+    onCopyFcmToken: () -> Unit,
     onTriggerTestCrash: () -> Unit,
 ) {
     var debugToolsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -399,6 +411,9 @@ fun DashboardScreen(
                                             )
                                         }
                                         if (uiState.isDebugBuild) {
+                                            OutlinedButton(onClick = onCopyFcmToken) {
+                                                Text("Copy FCM Token")
+                                            }
                                             OutlinedButton(onClick = onTriggerTestCrash) {
                                                 Text("Test Crashlytics Crash")
                                             }

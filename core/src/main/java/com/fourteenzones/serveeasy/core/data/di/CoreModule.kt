@@ -19,8 +19,10 @@ import com.fourteenzones.serveeasy.core.data.telemetry.AnalyticsTracker
 import com.fourteenzones.serveeasy.core.data.telemetry.AndroidConnectivityObserver
 import com.fourteenzones.serveeasy.core.data.telemetry.ConnectivityObserver
 import com.fourteenzones.serveeasy.core.data.telemetry.CrashReporter
+import com.fourteenzones.serveeasy.core.data.telemetry.FcmTokenProvider
 import com.fourteenzones.serveeasy.core.data.telemetry.FirebaseAnalyticsTracker
 import com.fourteenzones.serveeasy.core.data.telemetry.FirebaseCrashReporter
+import com.fourteenzones.serveeasy.core.data.telemetry.FirebaseFcmTokenProvider
 import com.fourteenzones.serveeasy.core.domain.repository.AuthRepository
 import com.fourteenzones.serveeasy.core.domain.repository.BookingRepository
 import com.fourteenzones.serveeasy.core.domain.repository.DeviceRepository
@@ -153,4 +155,8 @@ abstract class CoreBindingsModule {
     @Binds
     @Singleton
     abstract fun bindCrashReporter(impl: FirebaseCrashReporter): CrashReporter
+
+    @Binds
+    @Singleton
+    abstract fun bindFcmTokenProvider(impl: FirebaseFcmTokenProvider): FcmTokenProvider
 }

@@ -3,19 +3,21 @@ package com.fourteenzones.serveeasy
 import android.app.Application
 import android.os.StrictMode
 import android.os.Trace
+import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.fourteenzones.serveeasy.core.data.mock.MockApiServer
 import com.fourteenzones.serveeasy.core.data.security.TokenManager
+import com.fourteenzones.serveeasy.core.data.telemetry.FcmTokenProvider
 import com.fourteenzones.serveeasy.core.domain.repository.DeviceRepository
 import com.fourteenzones.serveeasy.flutter.FlutterBridgeManager
 import com.fourteenzones.serveeasy.notifications.NotificationChannels
-import com.google.firebase.FirebaseApp
-import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -38,6 +40,8 @@ class ServeEasyApplication : Application(), Configuration.Provider {
     @Inject lateinit var tokenManager: TokenManager
 
     @Inject lateinit var deviceRepository: DeviceRepository
+
+    @Inject lateinit var fcmTokenProvider: FcmTokenProvider
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -63,10 +67,15 @@ class ServeEasyApplication : Application(), Configuration.Provider {
             // Note: FlutterEngine warm-up is deferred from Application.onCreate() to MainActivity's
             // MessageQueue IdleHandler so cold start reaches Frame #1 without Dart VM init overhead.
 
-            // Ensure Keystore-backed session hydration begins off the main thread
+            // Register FCM token whenever an authenticated session becomes active
             appScope.launch {
                 tokenManager.awaitHydration()
-                syncFcmTokenIfConfigured()
+                tokenManager.session
+                    .filterNotNull()
+                    .distinctUntilChanged { old, new -> old.accessToken == new.accessToken }
+                    .collect {
+                        syncFcmTokenIfConfigured()
+                    }
             }
         } finally {
             Trace.endSection()
@@ -90,16 +99,18 @@ class ServeEasyApplication : Application(), Configuration.Provider {
         )
     }
 
-    private fun syncFcmTokenIfConfigured() {
-        if (FirebaseApp.getApps(this).isEmpty()) return
-        runCatching {
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { fcmToken ->
-                if (!fcmToken.isNullOrBlank()) {
-                    appScope.launch {
-                        deviceRepository.registerFcmToken(fcmToken)
-                    }
+    private suspend fun syncFcmTokenIfConfigured() {
+        fcmTokenProvider.getFcmToken()
+            .onSuccess { fcmToken ->
+                if (BuildConfig.DEBUG) {
+                    Log.i("ServeEasyFCM", "FCM Token: $fcmToken")
+                }
+                deviceRepository.registerFcmToken(fcmToken)
+            }
+            .onFailure { error ->
+                if (BuildConfig.DEBUG) {
+                    Log.w("ServeEasyFCM", "Skipping FCM registration: ${error.message}")
                 }
             }
-        }
     }
 }
