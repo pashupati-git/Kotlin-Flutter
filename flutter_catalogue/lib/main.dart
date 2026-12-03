@@ -6,6 +6,7 @@ import 'core/native_bridge.dart';
 import 'data/service_repository.dart';
 import 'ui/service_list_screen.dart';
 
+//This is the main file
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final nativeBridge = PlatformNativeBridge();
