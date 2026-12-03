@@ -43,6 +43,7 @@ data class DashboardUiState(
     val pendingSyncCount: Int = 0,
     val isRefreshing: Boolean = false,
     val activeLocationBookingId: String? = null,
+    val lastLocationPingSummary: String? = null,
     val activeConflictAlert: ConflictAlert? = null,
     val isDebugBuild: Boolean = false,
     val isMockBuild: Boolean = false,
@@ -81,6 +82,12 @@ class DashboardViewModel
         private val _events = Channel<DashboardEvent>(Channel.BUFFERED)
         val events = _events.receiveAsFlow()
 
+        private val locationStateFlow =
+            combine(
+                preferencesDataStore.activeLocationBookingId,
+                preferencesDataStore.lastLocationPingSummary,
+            ) { bookingId, pingSummary -> bookingId to pingSummary }
+
         val uiState: StateFlow<DashboardUiState> =
             combine(
                 observeSessionUseCase(),
@@ -90,7 +97,7 @@ class DashboardViewModel
                 bookingRepository.observeLastSyncedAt(),
                 bookingRepository.observePendingSyncCount(),
                 isRefreshing,
-                preferencesDataStore.activeLocationBookingId,
+                locationStateFlow,
                 activeConflict,
                 simulatedOffline,
             ) { values ->
@@ -102,7 +109,9 @@ class DashboardViewModel
                 val lastSynced = values[4] as Long?
                 val pendingCount = values[5] as Int
                 val refreshing = values[6] as Boolean
-                val activeLocId = values[7] as String?
+
+                @Suppress("UNCHECKED_CAST")
+                val locationState = values[7] as Pair<String?, String?>
                 val conflict = values[8] as ConflictAlert?
                 val simOffline = values[9] as Boolean
 
@@ -115,7 +124,8 @@ class DashboardViewModel
                     lastSyncedAtMillis = lastSynced,
                     pendingSyncCount = pendingCount,
                     isRefreshing = refreshing,
-                    activeLocationBookingId = activeLocId,
+                    activeLocationBookingId = locationState.first,
+                    lastLocationPingSummary = locationState.second,
                     activeConflictAlert = conflict,
                     isDebugBuild = environmentConfig.isDebugBuild,
                     isMockBuild = environmentConfig.isMockBuild,

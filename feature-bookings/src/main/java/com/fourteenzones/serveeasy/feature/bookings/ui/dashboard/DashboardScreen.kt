@@ -245,7 +245,13 @@ fun DashboardScreen(
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
-                                        text = "Booking $activeId · pinging every 60s",
+                                        text =
+                                            buildString {
+                                                append("Booking $activeId · pinging every 60s")
+                                                uiState.lastLocationPingSummary?.let {
+                                                    append("\nLast ping: $it")
+                                                }
+                                            },
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }

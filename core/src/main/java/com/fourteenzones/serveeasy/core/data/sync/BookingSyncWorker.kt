@@ -44,6 +44,7 @@ class BookingSyncWorker
         private val preferencesDataStore: PreferencesDataStore,
         private val connectivityObserver: ConnectivityObserver,
         private val conflictEventBus: ConflictEventBus,
+        private val foregroundEventBus: ForegroundEventBus,
         private val analyticsTracker: AnalyticsTracker,
         private val crashReporter: CrashReporter,
         private val widgetRefresher: WidgetRefresher,
@@ -60,6 +61,7 @@ class BookingSyncWorker
                 return Result.success()
             }
 
+            var syncedCount = 0
             for (op in pendingOps) {
                 try {
                     val response =
@@ -87,6 +89,7 @@ class BookingSyncWorker
                                 fromStatus = op.previousStatus,
                                 toStatus = op.targetStatus,
                             )
+                            syncedCount++
                         }
 
                         response.code() == 409 -> {
@@ -130,6 +133,14 @@ class BookingSyncWorker
             }
 
             widgetRefresher.refreshWidgets()
+            if (syncedCount > 0) {
+                foregroundEventBus.emitNotice(
+                    AppForegroundNotice(
+                        title = "Offline Sync Completed",
+                        message = "Synced $syncedCount queued status update(s) to server.",
+                    ),
+                )
+            }
             return Result.success()
         }
 

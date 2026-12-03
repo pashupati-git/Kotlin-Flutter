@@ -10,6 +10,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.fourteenzones.serveeasy.MainActivity
+import com.fourteenzones.serveeasy.core.data.sync.AppForegroundNotice
+import com.fourteenzones.serveeasy.core.data.sync.ForegroundEventBus
 import com.fourteenzones.serveeasy.core.domain.model.BookingStatus
 import com.fourteenzones.serveeasy.core.domain.repository.BookingRepository
 import com.fourteenzones.serveeasy.core.domain.repository.DeviceRepository
@@ -35,6 +37,8 @@ class ServeEasyFirebaseMessagingService : FirebaseMessagingService() {
     @Inject lateinit var bookingRepository: BookingRepository
 
     @Inject lateinit var deviceRepository: DeviceRepository
+
+    @Inject lateinit var foregroundEventBus: ForegroundEventBus
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -90,6 +94,16 @@ class ServeEasyFirebaseMessagingService : FirebaseMessagingService() {
             channelId = channelId,
             title = title,
             body = body,
+        )
+
+        // Emit an in-app foreground banner notice so live pushes are immediately visible while app is open
+        foregroundEventBus.emitNotice(
+            AppForegroundNotice(
+                title = title,
+                message = body,
+                bookingId = bookingId,
+                isUrgent = isCancelled,
+            ),
         )
     }
 

@@ -15,6 +15,9 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.fourteenzones.serveeasy.MainActivity
 import com.fourteenzones.serveeasy.core.data.local.PreferencesDataStore
+import com.fourteenzones.serveeasy.core.data.sync.AppForegroundNotice
+import com.fourteenzones.serveeasy.core.data.sync.ForegroundEventBus
+import com.fourteenzones.serveeasy.core.domain.model.AppResult
 import com.fourteenzones.serveeasy.core.domain.model.BookingStatus
 import com.fourteenzones.serveeasy.core.domain.repository.BookingRepository
 import com.fourteenzones.serveeasy.core.domain.repository.LocationRepository
@@ -32,7 +35,10 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
 import java.time.Instant
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 
 /**
@@ -51,6 +57,8 @@ class LocationSharingService : Service() {
     @Inject lateinit var bookingRepository: BookingRepository
 
     @Inject lateinit var preferencesDataStore: PreferencesDataStore
+
+    @Inject lateinit var foregroundEventBus: ForegroundEventBus
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var trackingJob: Job? = null
@@ -163,14 +171,31 @@ class LocationSharingService : Service() {
         trackingJob?.cancel()
         trackingJob =
             serviceScope.launch {
+                var firstPing = true
                 while (isActive) {
                     val (lat, lng) = resolveCoordinates(bookingId)
-                    locationRepository.sendStaffLocation(
-                        latitude = lat,
-                        longitude = lng,
-                        bookingId = bookingId,
-                        recordedAtIso = Instant.now().toString(),
-                    )
+                    val result =
+                        locationRepository.sendStaffLocation(
+                            latitude = lat,
+                            longitude = lng,
+                            bookingId = bookingId,
+                            recordedAtIso = Instant.now().toString(),
+                        )
+                    if (result is AppResult.Success) {
+                        val timeText = SimpleDateFormat("hh:mm:ss a", Locale.getDefault()).format(Date())
+                        val coords = String.format(Locale.US, "%.4f, %.4f", lat, lng)
+                        preferencesDataStore.setLastLocationPingSummary("$timeText ($coords)")
+                        if (firstPing) {
+                            firstPing = false
+                            foregroundEventBus.emitNotice(
+                                AppForegroundNotice(
+                                    title = "Location Sharing Started",
+                                    message = "Sending GPS every 60s for $bookingId ($coords)",
+                                    bookingId = bookingId,
+                                ),
+                            )
+                        }
+                    }
                     delay(PING_INTERVAL_MS)
                 }
             }

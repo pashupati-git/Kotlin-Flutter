@@ -12,9 +12,30 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
@@ -34,6 +57,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.fourteenzones.serveeasy.core.data.security.TokenManager
+import com.fourteenzones.serveeasy.core.data.sync.AppForegroundNotice
+import com.fourteenzones.serveeasy.core.data.sync.ForegroundEventBus
 import com.fourteenzones.serveeasy.core.domain.usecase.ObserveSessionUseCase
 import com.fourteenzones.serveeasy.feature.bookings.ui.bookings.BookingListRoute
 import com.fourteenzones.serveeasy.feature.bookings.ui.dashboard.DashboardRoute
@@ -46,6 +71,7 @@ import com.fourteenzones.serveeasy.flutter.FlutterBridgeManager
 import com.fourteenzones.serveeasy.flutter.FlutterCatalogueActivity
 import com.fourteenzones.serveeasy.location.LocationSharingService
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject
 
@@ -64,6 +90,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var observeSessionUseCase: ObserveSessionUseCase
 
     @Inject lateinit var flutterBridgeManager: FlutterBridgeManager
+
+    @Inject lateinit var foregroundEventBus: ForegroundEventBus
 
     private val deepLinkBookingId = MutableStateFlow<String?>(null)
 
@@ -85,6 +113,7 @@ class MainActivity : ComponentActivity() {
                     tokenManager = tokenManager,
                     observeSessionUseCase = observeSessionUseCase,
                     flutterBridgeManager = flutterBridgeManager,
+                    foregroundEventBus = foregroundEventBus,
                     deepLinkBookingIdFlow = deepLinkBookingId,
                     onConsumeDeepLink = { deepLinkBookingId.value = null },
                     onStartLocationSharing = { bookingId ->
@@ -132,6 +161,7 @@ private fun ServeEasyAppRoot(
     tokenManager: TokenManager,
     observeSessionUseCase: ObserveSessionUseCase,
     flutterBridgeManager: FlutterBridgeManager,
+    foregroundEventBus: ForegroundEventBus,
     deepLinkBookingIdFlow: MutableStateFlow<String?>,
     onConsumeDeepLink: () -> Unit,
     onStartLocationSharing: (String) -> Unit,
@@ -145,11 +175,26 @@ private fun ServeEasyAppRoot(
 
     var authBannerMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var dashboardRefreshSignal by remember { mutableIntStateOf(0) }
+    var activeForegroundNotice by remember { mutableStateOf<AppForegroundNotice?>(null) }
 
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestPermission(),
         ) { _ -> }
+
+    // Collect in-app foreground notices (FCM push, offline sync completion, location ping)
+    LaunchedEffect(Unit) {
+        foregroundEventBus.notices.collect { notice ->
+            activeForegroundNotice = notice
+        }
+    }
+
+    LaunchedEffect(activeForegroundNotice) {
+        if (activeForegroundNotice != null) {
+            delay(4_500L)
+            activeForegroundNotice = null
+        }
+    }
 
     // Refresh native dashboard whenever a service is saved in the Flutter module
     LaunchedEffect(Unit) {
@@ -202,76 +247,152 @@ private fun ServeEasyAppRoot(
         }
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = startDestination,
-    ) {
-        composable(Routes.LOGIN) {
-            LoginRoute(
-                externalMessage = authBannerMessage,
-                onLoginSuccess = {
-                    authBannerMessage = null
-                    navController.navigate(Routes.DASHBOARD) {
-                        popUpTo(Routes.LOGIN) { inclusive = true }
-                    }
-                },
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+        ) {
+            composable(Routes.LOGIN) {
+                LoginRoute(
+                    externalMessage = authBannerMessage,
+                    onLoginSuccess = {
+                        authBannerMessage = null
+                        navController.navigate(Routes.DASHBOARD) {
+                            popUpTo(Routes.LOGIN) { inclusive = true }
+                        }
+                    },
+                )
+            }
+
+            composable(Routes.DASHBOARD) {
+                DashboardRoute(
+                    onOpenBookings = { navController.navigate(Routes.BOOKINGS) },
+                    onOpenMap = { navController.navigate(Routes.MAP) },
+                    onOpenServiceCatalogue = onOpenFlutterCatalogue,
+                    onOpenBookingDetail = { id -> navController.navigate(Routes.bookingDetail(id)) },
+                    onStopLocationSharing = onStopLocationSharing,
+                    onRequestNotificationPermission = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val granted =
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS,
+                                ) == PackageManager.PERMISSION_GRANTED
+                            if (!granted) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                    },
+                    refreshSignal = dashboardRefreshSignal,
+                )
+            }
+
+            composable(Routes.BOOKINGS) {
+                BookingListRoute(
+                    onBack = { navController.popBackStack() },
+                    onOpenBookingDetail = { id -> navController.navigate(Routes.bookingDetail(id)) },
+                    onBookingStatusChangedToInProgress = onStartLocationSharing,
+                    onBookingStatusStoppedSharing = { onStopLocationSharing() },
+                )
+            }
+
+            composable(Routes.MAP) {
+                BookingsMapRoute(
+                    onBack = { navController.popBackStack() },
+                    onOpenBookingDetail = { id -> navController.navigate(Routes.bookingDetail(id)) },
+                    onStopLocationSharing = onStopLocationSharing,
+                )
+            }
+
+            composable(
+                route = Routes.BOOKING_DETAIL,
+                arguments =
+                    listOf(
+                        navArgument(BookingDetailViewModel.ARG_BOOKING_ID) {
+                            type = NavType.StringType
+                        },
+                    ),
+            ) {
+                BookingDetailRoute(
+                    onBack = { navController.popBackStack() },
+                    onMovedToInProgress = onStartLocationSharing,
+                    onMovedOutOfInProgress = { onStopLocationSharing() },
+                )
+            }
         }
 
-        composable(Routes.DASHBOARD) {
-            DashboardRoute(
-                onOpenBookings = { navController.navigate(Routes.BOOKINGS) },
-                onOpenMap = { navController.navigate(Routes.MAP) },
-                onOpenServiceCatalogue = onOpenFlutterCatalogue,
-                onOpenBookingDetail = { id -> navController.navigate(Routes.bookingDetail(id)) },
-                onStopLocationSharing = onStopLocationSharing,
-                onRequestNotificationPermission = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        val granted =
-                            ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.POST_NOTIFICATIONS,
-                            ) == PackageManager.PERMISSION_GRANTED
-                        if (!granted) {
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        AnimatedVisibility(
+            visible = activeForegroundNotice != null && session != null,
+            enter = slideInVertically { -it } + fadeIn(),
+            exit = slideOutVertically { -it } + fadeOut(),
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            activeForegroundNotice?.let { notice ->
+                val containerColor =
+                    if (notice.isUrgent) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    }
+                val contentColor =
+                    if (notice.isUrgent) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    }
+                ElevatedCard(
+                    colors = CardDefaults.elevatedCardColors(containerColor = containerColor),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.NotificationsActive,
+                            contentDescription = null,
+                            tint = contentColor,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = notice.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = contentColor,
+                            )
+                            Text(
+                                text = notice.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = contentColor,
+                            )
+                        }
+                        notice.bookingId?.let { id ->
+                            TextButton(
+                                onClick = {
+                                    activeForegroundNotice = null
+                                    navController.navigate(Routes.bookingDetail(id)) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                            ) {
+                                Text("View", color = contentColor, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        IconButton(onClick = { activeForegroundNotice = null }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Dismiss",
+                                tint = contentColor,
+                            )
                         }
                     }
-                },
-                refreshSignal = dashboardRefreshSignal,
-            )
-        }
-
-        composable(Routes.BOOKINGS) {
-            BookingListRoute(
-                onBack = { navController.popBackStack() },
-                onOpenBookingDetail = { id -> navController.navigate(Routes.bookingDetail(id)) },
-                onBookingStatusChangedToInProgress = onStartLocationSharing,
-                onBookingStatusStoppedSharing = { onStopLocationSharing() },
-            )
-        }
-
-        composable(Routes.MAP) {
-            BookingsMapRoute(
-                onBack = { navController.popBackStack() },
-                onOpenBookingDetail = { id -> navController.navigate(Routes.bookingDetail(id)) },
-                onStopLocationSharing = onStopLocationSharing,
-            )
-        }
-
-        composable(
-            route = Routes.BOOKING_DETAIL,
-            arguments =
-                listOf(
-                    navArgument(BookingDetailViewModel.ARG_BOOKING_ID) {
-                        type = NavType.StringType
-                    },
-                ),
-        ) {
-            BookingDetailRoute(
-                onBack = { navController.popBackStack() },
-                onMovedToInProgress = onStartLocationSharing,
-                onMovedOutOfInProgress = { onStopLocationSharing() },
-            )
+                }
+            }
         }
     }
 }

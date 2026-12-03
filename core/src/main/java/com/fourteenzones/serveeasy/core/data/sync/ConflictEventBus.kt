@@ -23,6 +23,31 @@ class ConflictEventBus
     }
 
 /**
+ * User-visible foreground notice emitted by background/async components (FCM push in foreground,
+ * WorkManager offline queue completion, foreground location ping) so active screens give immediate
+ * visual feedback.
+ */
+data class AppForegroundNotice(
+    val title: String,
+    val message: String,
+    val bookingId: String? = null,
+    val isUrgent: Boolean = false,
+    val timestampMillis: Long = System.currentTimeMillis(),
+)
+
+@Singleton
+class ForegroundEventBus
+    @Inject
+    constructor() {
+        private val _notices = MutableSharedFlow<AppForegroundNotice>(extraBufferCapacity = 12)
+        val notices: Flow<AppForegroundNotice> = _notices.asSharedFlow()
+
+        fun emitNotice(notice: AppForegroundNotice) {
+            _notices.tryEmit(notice)
+        }
+    }
+
+/**
  * Optional hook implemented by `:app` to refresh Jetpack Glance home-screen widgets
  * whenever booking counts change.
  */

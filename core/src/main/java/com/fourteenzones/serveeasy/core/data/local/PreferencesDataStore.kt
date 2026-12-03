@@ -46,6 +46,11 @@ class PreferencesDataStore
                 prefs[KEY_ACTIVE_LOCATION_BOOKING_ID]
             }
 
+        val lastLocationPingSummary: Flow<String?> =
+            context.serveEasyDataStore.data.map { prefs ->
+                prefs[KEY_LAST_LOCATION_PING_SUMMARY]
+            }
+
         val hasAskedNotificationPermission: Flow<Boolean> =
             context.serveEasyDataStore.data.map { prefs ->
                 prefs[KEY_ASKED_NOTIF_PERMISSION] ?: false
@@ -67,8 +72,19 @@ class PreferencesDataStore
             context.serveEasyDataStore.edit { prefs ->
                 if (bookingId == null) {
                     prefs.remove(KEY_ACTIVE_LOCATION_BOOKING_ID)
+                    prefs.remove(KEY_LAST_LOCATION_PING_SUMMARY)
                 } else {
                     prefs[KEY_ACTIVE_LOCATION_BOOKING_ID] = bookingId
+                }
+            }
+        }
+
+        suspend fun setLastLocationPingSummary(summary: String?) {
+            context.serveEasyDataStore.edit { prefs ->
+                if (summary == null) {
+                    prefs.remove(KEY_LAST_LOCATION_PING_SUMMARY)
+                } else {
+                    prefs[KEY_LAST_LOCATION_PING_SUMMARY] = summary
                 }
             }
         }
@@ -89,12 +105,14 @@ class PreferencesDataStore
             context.serveEasyDataStore.edit { prefs ->
                 prefs.remove(KEY_LAST_SYNCED_AT)
                 prefs.remove(KEY_ACTIVE_LOCATION_BOOKING_ID)
+                prefs.remove(KEY_LAST_LOCATION_PING_SUMMARY)
             }
         }
 
         private companion object {
             val KEY_LAST_SYNCED_AT = longPreferencesKey("last_synced_at")
             val KEY_ACTIVE_LOCATION_BOOKING_ID = stringPreferencesKey("active_location_booking_id")
+            val KEY_LAST_LOCATION_PING_SUMMARY = stringPreferencesKey("last_location_ping_summary")
             val KEY_ASKED_NOTIF_PERMISSION = booleanPreferencesKey("asked_notif_permission")
             val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         }

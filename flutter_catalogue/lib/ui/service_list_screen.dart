@@ -54,11 +54,19 @@ class _ServiceListScreenState extends State<ServiceListScreen> {
       ),
       body: BlocConsumer<CatalogueBloc, CatalogueState>(
         listenWhen: (prev, curr) =>
-            curr.errorMessage != null && curr.errorMessage != prev.errorMessage,
+            (curr.errorMessage != null && curr.errorMessage != prev.errorMessage) ||
+            curr.lastSavedCount > prev.lastSavedCount,
         listener: (context, state) {
           if (state.errorMessage != null) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(state.errorMessage!)),
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Service saved & synced with native dashboard'),
+                duration: Duration(seconds: 2),
+              ),
             );
           }
         },
