@@ -30,9 +30,21 @@ fun readSecret(key: String): String? =
 
 val mapsApiKey = readSecret("MAPS_API_KEY") ?: "REPLACE_WITH_MAPS_API_KEY"
 
+val installedNdkVersion =
+    (readSecret("sdk.dir") ?: System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT"))
+        ?.let { file("$it/ndk") }
+        ?.takeIf { it.isDirectory }
+        ?.listFiles()
+        ?.filter { it.isDirectory && file("${it.absolutePath}/source.properties").exists() }
+        ?.maxByOrNull { it.name }
+        ?.name
+
 android {
     namespace = "com.fourteenzones.serveeasy"
     compileSdk = 36
+    if (installedNdkVersion != null) {
+        ndkVersion = installedNdkVersion
+    }
 
     defaultConfig {
         applicationId = "com.fourteenzones.serveeasy"
@@ -112,6 +124,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
