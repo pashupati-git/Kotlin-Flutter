@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_catalogue/core/native_bridge.dart';
 import 'package:flutter_catalogue/data/service_repository.dart';
 import 'package:flutter_catalogue/main.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockServiceRepository extends Mock implements ServiceRepository {}
