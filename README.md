@@ -9,10 +9,10 @@
 | Component | Version |
 | :--- | :--- |
 | **JDK** | OpenJDK 21 (Temurin 21.0.11 LTS) |
-| **Gradle** | 8.14 (Kotlin DSL + Version Catalog `gradle/libs.versions.toml`) |
-| **Android Gradle Plugin (AGP)** | 8.11.1 |
-| **Kotlin** | 2.2.20 |
-| **Flutter SDK** | 3.41.7 (stable) / Dart 3.11.5 |
+| **Gradle** | 9.5.0 (Kotlin DSL + Version Catalog `gradle/libs.versions.toml`) |
+| **Android Gradle Plugin (AGP)** | 9.3.1 |
+| **Kotlin** | 2.4.20 |
+| **Flutter SDK** | 3.50.2 (stable) / Dart 3.14.2 |
 | **Android SDK** | `minSdk 26`, `targetSdk 35`, `compileSdk 36` |
 | **IDE** | Android Studio (Ladybug / Meerkat or newer) |
 

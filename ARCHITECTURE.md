@@ -36,6 +36,6 @@ flowchart LR
 
 ## 4. Kotlin ↔ Flutter Communication
 
-- **Cached Engine**: `ServeEasyApplication` warms up a single `FlutterEngine` stored in `FlutterEngineCache`, hosted by `FlutterCatalogueActivity`.
+- **Cached Engine**: `MainActivity` defers warm-up of a single `FlutterEngine` via `Looper.myQueue().addIdleHandler` into `FlutterEngineCache` (with a safe lazy fallback in `FlutterCatalogueActivity.provideFlutterEngine`), avoiding Dart VM init overhead before Frame #1.
 - **`MethodChannel` (`com.fourteenzones.serveeasy/catalogue_bridge`)**: Flutter requests `{ token, baseUrl, userName, userRole }` on demand (`getAuthConfig`) and keeps the token strictly in memory—never persisted on disk. Saving or toggling a service invokes `onServiceSaved`, prompting the native dashboard to refresh and logging `service_saved` to Firebase Analytics.
 - **`EventChannel` (`com.fourteenzones.serveeasy/live_header`)**: Kotlin combines `ConnectivityObserver.isOnline` and Room's today-pending count into a live stream rendered in the Flutter catalogue header.

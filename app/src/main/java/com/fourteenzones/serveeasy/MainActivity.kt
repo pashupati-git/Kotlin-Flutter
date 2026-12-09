@@ -176,11 +176,58 @@ private fun ServeEasyAppRoot(
     var authBannerMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var dashboardRefreshSignal by remember { mutableIntStateOf(0) }
     var activeForegroundNotice by remember { mutableStateOf<AppForegroundNotice?>(null) }
+    var pendingLocationBookingId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestPermission(),
         ) { _ -> }
+
+    val locationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestMultiplePermissions(),
+        ) { grants ->
+            val granted =
+                grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                    grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            val targetBookingId = pendingLocationBookingId
+            pendingLocationBookingId = null
+            if (granted && targetBookingId != null) {
+                onStartLocationSharing(targetBookingId)
+            } else if (!granted && targetBookingId != null) {
+                activeForegroundNotice =
+                    AppForegroundNotice(
+                        title = "Location Permission Needed",
+                        message = "Booking $targetBookingId is In Progress, but GPS sharing requires location permission.",
+                        bookingId = targetBookingId,
+                        isUrgent = true,
+                    )
+            }
+        }
+
+    val startLocationWithPermission: (String) -> Unit = { bookingId ->
+        val hasFine =
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse =
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+        if (hasFine || hasCoarse) {
+            onStartLocationSharing(bookingId)
+        } else {
+            pendingLocationBookingId = bookingId
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+        }
+    }
 
     // Collect in-app foreground notices (FCM push, offline sync completion, location ping)
     LaunchedEffect(Unit) {
@@ -291,7 +338,7 @@ private fun ServeEasyAppRoot(
                 BookingListRoute(
                     onBack = { navController.popBackStack() },
                     onOpenBookingDetail = { id -> navController.navigate(Routes.bookingDetail(id)) },
-                    onBookingStatusChangedToInProgress = onStartLocationSharing,
+                    onBookingStatusChangedToInProgress = startLocationWithPermission,
                     onBookingStatusStoppedSharing = { onStopLocationSharing() },
                 )
             }
@@ -315,7 +362,7 @@ private fun ServeEasyAppRoot(
             ) {
                 BookingDetailRoute(
                     onBack = { navController.popBackStack() },
-                    onMovedToInProgress = onStartLocationSharing,
+                    onMovedToInProgress = startLocationWithPermission,
                     onMovedOutOfInProgress = { onStopLocationSharing() },
                 )
             }

@@ -253,16 +253,30 @@ class LocationSharingService : Service() {
         private const val STOP_REQUEST_CODE = 7002
         private const val PING_INTERVAL_MS = 60_000L
 
+        fun hasLocationPermission(context: Context): Boolean =
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ) == PackageManager.PERMISSION_GRANTED
+
         fun start(
             context: Context,
             bookingId: String,
-        ) {
+        ): Boolean {
+            if (!hasLocationPermission(context)) {
+                return false
+            }
             val intent =
                 Intent(context, LocationSharingService::class.java).apply {
                     action = ACTION_START
                     putExtra(EXTRA_BOOKING_ID, bookingId)
                 }
             ContextCompat.startForegroundService(context, intent)
+            return true
         }
 
         fun stop(context: Context) {
